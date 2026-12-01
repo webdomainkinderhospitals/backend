@@ -139,6 +139,11 @@ const ROSTER = DOCTORS.map(({ name, designation, speciality }) => ({
     : designation.replace(/\s*—.*$/, ''),
 }));
 
+// v6 — Dr Charlie Cherian's speciality and degrees came on 1 Dec 2026, so he
+// is now created at Aranmula if v4 found him nowhere. Same rules as v4.
+const FLAG_V6 = 'bootstrap.aranmula.v6';
+const CHARLIE = [{ name: 'Dr. Charlie Cherian', speciality: 'Anaesthesiology', bio: 'MBBS, MD' }];
+
 // "Dr Simi Thomas" / "Dr. Simi Thomas K": the same first name, with every
 // word of the shorter name in the longer one.
 const nameWords = (name) => String(name || '').toLowerCase().replace(/\bdr\b\.?/g, ' ').replace(/[^a-z\s]/g, ' ').split(/\s+/).filter(Boolean);
@@ -241,6 +246,7 @@ async function bootstrapAranmula() {
 
   await joinAranmulaDoctors();
   await joinAranmulaDoctors(prisma, ROSTER, FLAG_V5);
+  await joinAranmulaDoctors(prisma, CHARLIE, FLAG_V6);
 }
 
-module.exports = { bootstrapAranmula, joinAranmulaDoctors, JOINING, FLAG_V4, ROSTER, FLAG_V5 };
+module.exports = { bootstrapAranmula, joinAranmulaDoctors, JOINING, FLAG_V4, ROSTER, FLAG_V5, CHARLIE, FLAG_V6 };

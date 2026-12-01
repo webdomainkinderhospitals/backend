@@ -66,3 +66,17 @@ test('v5 brings back the kinderaranmula.com team, never twice', async () => {
   assert.match(db.rows.doctor[4].bio, /^MBBS, DNB, MNAMS, FCGSM/);
   assert.ok(db.rows.setting.some((s) => s.key === FLAG_V5));
 });
+
+test('v6 lists Dr Charlie Cherian at Aranmula, now that his speciality is known', async () => {
+  const { CHARLIE, FLAG_V6 } = require('../src/lib/bootstrapAranmula');
+  const fresh = database();
+  await joinAranmulaDoctors(fresh, CHARLIE, FLAG_V6);
+  await joinAranmulaDoctors(fresh, CHARLIE, FLAG_V6);
+  assert.deepEqual(fresh.rows.doctor.map((d) => [d.name, d.speciality, d.bio, d.location]), [
+    ['Dr. Charlie Cherian', 'Anaesthesiology', 'MBBS, MD', 'Aranmula'],
+  ]);
+  // already at Aranmula (v4 found him): nothing changes
+  const done = database([{ name: 'Dr Charlie Cherian', location: 'Kollam, Aranmula' }]);
+  await joinAranmulaDoctors(done, CHARLIE, FLAG_V6);
+  assert.deepEqual(done.rows.doctor.map((d) => d.location), ['Kollam, Aranmula']);
+});
