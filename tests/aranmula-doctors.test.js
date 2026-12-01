@@ -52,3 +52,17 @@ test('the step runs once, so later admin changes stay', async () => {
   await joinAranmulaDoctors(db);
   assert.equal(db.rows.doctor.length, 0);
 });
+
+test('v5 brings back the kinderaranmula.com team, never twice', async () => {
+  const { ROSTER, FLAG_V5 } = require('../src/lib/bootstrapAranmula');
+  const db = database([{ name: 'Dr. Ganga M P', location: 'Aranmula' }, { name: 'Dr. Jeswin Mary James', location: 'Kochi' }]);
+  await joinAranmulaDoctors(db, ROSTER, FLAG_V5);
+  await joinAranmulaDoctors(db, ROSTER, FLAG_V5);
+  assert.deepEqual(db.rows.doctor.map((d) => [d.name, d.location]), [
+    ['Dr. Ganga M P', 'Aranmula'], ['Dr. Jeswin Mary James', 'Kochi, Aranmula'],
+    ['Dr. Aswathi A. S', 'Aranmula'], ['Dr. Milena Kamal', 'Aranmula'], ['Dr. Sethulakshmi S', 'Aranmula'],
+  ]);
+  assert.equal(db.rows.doctor[3].bio, 'MBBS, MS (Obstetrics & Gynaecology)');
+  assert.match(db.rows.doctor[4].bio, /^MBBS, DNB, MNAMS, FCGSM/);
+  assert.ok(db.rows.setting.some((s) => s.key === FLAG_V5));
+});
