@@ -129,6 +129,16 @@ const JOINING = [
   { name: 'Dr. Charlie Cherian', onlyIfListed: true },
 ];
 
+// v5 — the medical team published on kinderaranmula.com, again (1 Dec 2026):
+// the live list had lost them. Same rules as v4.
+const FLAG_V5 = 'bootstrap.aranmula.v5';
+const ROSTER = DOCTORS.map(({ name, designation, speciality }) => ({
+  name, speciality,
+  bio: name === 'Dr. Sethulakshmi S'
+    ? 'MBBS, DNB, MNAMS, FCGSM · Fellowship in Laparoscopy & Cosmetic Gynaecology'
+    : designation.replace(/\s*—.*$/, ''),
+}));
+
 // "Dr Simi Thomas" / "Dr. Simi Thomas K": the same first name, with every
 // word of the shorter name in the longer one.
 const nameWords = (name) => String(name || '').toLowerCase().replace(/\bdr\b\.?/g, ' ').replace(/[^a-z\s]/g, ' ').split(/\s+/).filter(Boolean);
@@ -142,11 +152,11 @@ function sameDoctor(a, b) {
 }
 const placesOf = (doc) => String(doc.location || '').split(',').map((s) => s.trim()).filter(Boolean);
 
-async function joinAranmulaDoctors(db = prisma) {
-  if (await db.setting.findUnique({ where: { key: FLAG_V4 } })) return;
+async function joinAranmulaDoctors(db = prisma, list = JOINING, flag = FLAG_V4) {
+  if (await db.setting.findUnique({ where: { key: flag } })) return;
   const existing = await db.doctor.findMany();
   let sort = existing.reduce((m, d) => Math.max(m, d.sortOrder || 0), 0);
-  for (const join of JOINING) {
+  for (const join of list) {
     const listed = existing.filter((d) => sameDoctor(join.name, d.name));
     // a second doctor of the same name makes it a guess
     if (new Set(listed.map((d) => norm(d.name))).size > 1) continue;
@@ -159,7 +169,7 @@ async function joinAranmulaDoctors(db = prisma) {
       });
     }
   }
-  await db.setting.create({ data: { key: FLAG_V4, value: 'done' } });
+  await db.setting.create({ data: { key: flag, value: 'done' } });
 }
 
 async function ensureSpecialities() {
@@ -230,6 +240,7 @@ async function bootstrapAranmula() {
   }
 
   await joinAranmulaDoctors();
+  await joinAranmulaDoctors(prisma, ROSTER, FLAG_V5);
 }
 
-module.exports = { bootstrapAranmula, joinAranmulaDoctors, JOINING, FLAG_V4 };
+module.exports = { bootstrapAranmula, joinAranmulaDoctors, JOINING, FLAG_V4, ROSTER, FLAG_V5 };
