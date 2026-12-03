@@ -12,15 +12,18 @@ Module._load = function (request, parent, isMain) {
 const { joinAranmulaDoctors, FLAG_V4 } = require('../src/lib/bootstrapAranmula');
 Module._load = load;
 
-function database(doctors = []) {
-  const rows = { doctor: doctors.map((d, i) => ({ id: i + 1, sortOrder: i + 1, ...d })), setting: [] };
+function database(doctors = [], specialities = []) {
+  const rows = {
+    doctor: doctors.map((d, i) => ({ id: i + 1, sortOrder: i + 1, ...d })), setting: [],
+    speciality: specialities.map((s, i) => ({ id: i + 1, published: true, ...s })),
+  };
   const table = (name) => ({
     findMany: async () => rows[name],
     findUnique: async ({ where }) => rows[name].find((r) => r.key === where.key) || null,
     create: async ({ data }) => { const row = { id: rows[name].length + 1, ...data }; rows[name].push(row); return row; },
     update: async ({ where, data }) => Object.assign(rows[name].find((r) => r.id === where.id), data),
   });
-  return { rows, doctor: table('doctor'), setting: table('setting') };
+  return { rows, doctor: table('doctor'), setting: table('setting'), speciality: table('speciality') };
 }
 
 test('doctors not yet in the database are created at Aranmula', async () => {
@@ -79,4 +82,26 @@ test('v6 lists Dr Charlie Cherian at Aranmula, now that his speciality is known'
   const done = database([{ name: 'Dr Charlie Cherian', location: 'Kollam, Aranmula' }]);
   await joinAranmulaDoctors(done, CHARLIE, FLAG_V6);
   assert.deepEqual(done.rows.doctor.map((d) => d.location), ['Kollam, Aranmula']);
+});
+
+test('v7 takes three doctors and three departments off Kinder Aranmula, once, deleting nothing', async () => {
+  const { leaveAranmula, FLAG_V7 } = require('../src/lib/bootstrapAranmula');
+  const db = database([
+    { name: 'Dr. Aswathi A. S', location: 'Aranmula', published: true }, { name: 'Dr. Milena Kamal', location: 'Aranmula', published: true },
+    { name: 'Dr Ganga M P', location: 'Kollam, Aranmula', published: true }, { name: 'Dr. Jeswin Mary James', location: 'Aranmula', published: true },
+  ], [
+    { name: 'Maternity', location: 'Aranmula' }, { name: 'High Risk Pregnancy', location: 'Aranmula' },
+    { name: "Women's Wellness", location: 'Aranmula' }, { name: 'Obstetrics', location: 'Aranmula' }, { name: 'Maternity', location: 'Kochi' },
+  ]);
+  await leaveAranmula(db);
+  assert.deepEqual(db.rows.doctor.map((d) => [d.name, d.location, d.published]), [
+    ['Dr. Aswathi A. S', 'Aranmula', false], ['Dr. Milena Kamal', 'Aranmula', false],
+    ['Dr Ganga M P', 'Kollam', true], ['Dr. Jeswin Mary James', 'Aranmula', true],
+  ]);
+  assert.deepEqual(db.rows.speciality.map((s) => s.published), [false, false, false, true, true]);
+  db.rows.doctor[0].published = true; // published again in the admin
+  await leaveAranmula(db);
+  assert.equal(db.rows.doctor[0].published, true);
+  assert.equal(db.rows.doctor.length, 4);
+  assert.ok(db.rows.setting.some((s) => s.key === FLAG_V7));
 });

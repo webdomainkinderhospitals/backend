@@ -89,12 +89,11 @@ const LOCATION = {
   published: true,
 };
 
+// (Maternity, High Risk Pregnancy and Women's Wellness were taken off the
+// list on 3 Dec 2026; see v7.)
 const SPECIALITIES = [
   'Obstetrics',
-  'Maternity',
-  'High Risk Pregnancy',
   'Gynaecology',
-  "Women's Wellness",
   'Paediatrics',
   'Neonatology',
   'Radiology & Diagnostics',
@@ -177,6 +176,33 @@ async function joinAranmulaDoctors(db = prisma, list = JOINING, flag = FLAG_V4) 
   await db.setting.create({ data: { key: flag, value: 'done' } });
 }
 
+// v7 — the hospital took these off Kinder Aranmula's list (3 Dec 2026).
+// Nothing is deleted: Aranmula-only doctors and Aranmula's own department
+// entries are unpublished (the admin can publish them again); a doctor who
+// also works at another hospital just loses Aranmula from their hospitals.
+const FLAG_V7 = 'bootstrap.aranmula.v7';
+const LEAVING_DOCTORS = ['Dr. Aswathi A. S', 'Dr. Milena Kamal', 'Dr. Ganga M P'];
+const LEAVING_DEPARTMENTS = ['Maternity', 'High Risk Pregnancy', "Women's Wellness"];
+const letters = (s) => String(s || '').toLowerCase().replace(/[^a-z]/g, '');
+
+async function leaveAranmula(db = prisma) {
+  if (await db.setting.findUnique({ where: { key: FLAG_V7 } })) return;
+  for (const doc of await db.doctor.findMany()) {
+    if (!LEAVING_DOCTORS.some((name) => sameDoctor(name, doc.name))) continue;
+    const places = placesOf(doc);
+    if (!places.some((p) => norm(p) === 'aranmula')) continue;
+    const rest = places.filter((p) => norm(p) !== 'aranmula');
+    await db.doctor.update({ where: { id: doc.id }, data: rest.length ? { location: rest.join(', ') } : { published: false } });
+  }
+  const gone = new Set(LEAVING_DEPARTMENTS.map(letters));
+  for (const spec of await db.speciality.findMany()) {
+    if (norm(spec.location) === 'aranmula' && gone.has(letters(spec.name)) && spec.published !== false) {
+      await db.speciality.update({ where: { id: spec.id }, data: { published: false } });
+    }
+  }
+  await db.setting.create({ data: { key: FLAG_V7, value: 'done' } });
+}
+
 async function ensureSpecialities() {
   const existing = await prisma.speciality.findMany({ where: { location: 'Aranmula' } });
   const have = new Set(existing.map((s) => norm(s.name)));
@@ -247,6 +273,7 @@ async function bootstrapAranmula() {
   await joinAranmulaDoctors();
   await joinAranmulaDoctors(prisma, ROSTER, FLAG_V5);
   await joinAranmulaDoctors(prisma, CHARLIE, FLAG_V6);
+  await leaveAranmula();
 }
 
-module.exports = { bootstrapAranmula, joinAranmulaDoctors, JOINING, FLAG_V4, ROSTER, FLAG_V5, CHARLIE, FLAG_V6 };
+module.exports = { bootstrapAranmula, joinAranmulaDoctors, JOINING, FLAG_V4, ROSTER, FLAG_V5, CHARLIE, FLAG_V6, leaveAranmula, FLAG_V7 };
