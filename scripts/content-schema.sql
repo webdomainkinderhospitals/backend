@@ -10,6 +10,9 @@ BEGIN
     ALTER TABLE "Doctor" ADD COLUMN IF NOT EXISTS "reviewNotes" TEXT NOT NULL DEFAULT '';
     CREATE UNIQUE INDEX IF NOT EXISTS "Doctor_sourceKey_key" ON "Doctor"("sourceKey");
   END IF;
+  IF to_regclass('"AdminUser"') IS NOT NULL THEN
+    ALTER TABLE "AdminUser" ADD COLUMN IF NOT EXISTS "hospital" TEXT NOT NULL DEFAULT '';
+  END IF;
   IF to_regclass('"Location"') IS NOT NULL THEN
     ALTER TABLE "Location" ADD COLUMN IF NOT EXISTS "bookingUrl" TEXT NOT NULL DEFAULT '';
     ALTER TABLE "Location" ADD COLUMN IF NOT EXISTS "whatsapp" TEXT NOT NULL DEFAULT '';

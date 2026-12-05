@@ -3,8 +3,11 @@
 // POST is public (the booking page, the header's call-back form and the
 // contact page send here). Everything else is for signed-in staff, who work
 // the requests from the admin portal: list, filter, change status, add notes.
+// A hospital login sees and works only its own hospital's requests, and only
+// the main admin can delete one.
 const express = require('express');
-const { requireAuth } = require('../middleware/auth');
+const { requireAuth, requireStaff } = require('../middleware/auth');
+const { enquiryScope, inScope } = require('../lib/hospitalScope');
 
 const TYPES = ['appointment', 'callback', 'enquiry', 'feedback'];
 const STATUSES = ['new', 'contacted', 'confirmed', 'closed'];
@@ -59,9 +62,10 @@ function enquiryRouter(db = require('../lib/prisma'), { limiter = rateLimiter() 
     } catch (e) { next(e); }
   });
 
-  router.get('/', requireAuth, async (req, res, next) => {
+  router.get('/', requireStaff, async (req, res, next) => {
     try {
-      const where = {};
+      const scope = enquiryScope(req.user.hospital);
+      const where = scope ? { AND: [scope] } : {};
       if (STATUSES.includes(req.query.status)) where.status = req.query.status;
       if (TYPES.includes(req.query.type)) where.type = req.query.type;
       if (req.query.hospital) where.hospital = String(req.query.hospital);
@@ -73,7 +77,7 @@ function enquiryRouter(db = require('../lib/prisma'), { limiter = rateLimiter() 
       }
       const [items, grouped] = await Promise.all([
         db.enquiry.findMany({ where, orderBy: { createdAt: 'desc' }, take: 500 }),
-        db.enquiry.groupBy({ by: ['status'], _count: { _all: true } }),
+        db.enquiry.groupBy({ by: ['status'], ...(scope ? { where: scope } : {}), _count: { _all: true } }),
       ]);
       const counts = Object.fromEntries(STATUSES.map((s) => [s, 0]));
       for (const g of grouped) counts[g.status] = g._count._all;
@@ -81,8 +85,12 @@ function enquiryRouter(db = require('../lib/prisma'), { limiter = rateLimiter() 
     } catch (e) { next(e); }
   });
 
-  router.patch('/:id', requireAuth, async (req, res, next) => {
+  router.patch('/:id', requireStaff, async (req, res, next) => {
     try {
+      if (req.user.hospital) {
+        const found = await db.enquiry.findUnique({ where: { id: Number(req.params.id) } });
+        if (!found || !inScope(req.user.hospital, found)) return res.status(404).json({ error: 'Not found' });
+      }
       const data = {};
       if (req.body?.status !== undefined) {
         if (!STATUSES.includes(req.body.status)) return res.status(400).json({ error: 'Unknown status' });

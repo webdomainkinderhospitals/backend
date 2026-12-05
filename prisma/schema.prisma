@@ -16,7 +16,8 @@ model AdminUser {
   email        String   @unique
   passwordHash String
   name         String
-  role         String   @default("admin") // admin | editor
+  role         String   @default("admin") // admin | editor | hospital
+  hospital     String   @default("") // "" = main admin; else a hospital login (Kochi, Cherthala, Aranmula, Kollam)
   createdAt    DateTime @default(now())
 }
 
