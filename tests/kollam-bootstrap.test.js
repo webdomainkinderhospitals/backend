@@ -10,7 +10,7 @@ Module._load = function (request, parent, isMain) {
   if (request === './prisma') return {};
   return load.apply(this, arguments);
 };
-const { bootstrapKollam, LOCATION, SPECIALITIES, DOCTORS, PRIVACY_PAGE, FLAG_V1 } =
+const { bootstrapKollam, joinKollamDoctors, JOINING, LOCATION, SPECIALITIES, DOCTORS, PRIVACY_PAGE, FLAG_V1, FLAG_V2 } =
   require('../src/lib/bootstrapKollam');
 Module._load = load;
 
@@ -66,8 +66,9 @@ test('the Kollam centre and all its content arrive published and complete', asyn
 
   assert.equal(db.speciality.rows.length, SPECIALITIES.length);
   assert(db.speciality.rows.every((s) => s.location === 'Kollam' && s.published && s.description));
-  assert.equal(db.doctor.rows.length, DOCTORS.length);
-  assert(db.doctor.rows.every((d) => d.location === 'Kollam' && d.published && d.designation && d.bio));
+  assert.equal(db.doctor.rows.length, DOCTORS.length + JOINING.length);
+  assert(db.doctor.rows.every((d) => d.location === 'Kollam' && d.published));
+  assert(db.doctor.rows.slice(0, DOCTORS.length).every((d) => d.designation && d.bio));
 
   const policy = db.contentPage.rows[0];
   assert.equal(policy.slug, PRIVACY_PAGE.slug);
@@ -89,7 +90,7 @@ test('the bootstrap runs once and never overwrites an editor\'s work', async () 
   await bootstrapKollam(db);
   assert.equal(db.location.rows.length, 1);
   assert.equal(db.speciality.rows.length, SPECIALITIES.length);
-  assert.equal(db.doctor.rows.length, DOCTORS.length);
+  assert.equal(db.doctor.rows.length, DOCTORS.length + JOINING.length);
   assert.equal(db.contentPage.rows.length, 1);
   assert.equal(db.location.rows[0].tagline, 'Edited by hospital staff');
   assert.equal(db.doctor.rows[0].designation, 'Edited by hospital staff');
@@ -105,7 +106,7 @@ test('an existing Kollam centre is left alone, and its missing content filled in
   assert.equal(db.location.rows[0].tagline, 'Set up by hand');
   assert.equal(db.location.rows[0].published, false, 'the admin switch stays where the admin left it');
   assert.equal(db.speciality.rows.length, SPECIALITIES.length);
-  assert.equal(db.doctor.rows.length, DOCTORS.length);
+  assert.equal(db.doctor.rows.length, DOCTORS.length + JOINING.length);
 });
 
 test('a doctor already on the roster is not duplicated', async () => {
@@ -113,7 +114,7 @@ test('a doctor already on the roster is not duplicated', async () => {
   db.doctor.rows.push({ id: 1, name: 'dr. deepthi prem', location: 'Cherthala', sortOrder: 3 });
 
   await bootstrapKollam(db);
-  assert.equal(db.doctor.rows.length, DOCTORS.length); // 1 kept + 8 created
+  assert.equal(db.doctor.rows.length, DOCTORS.length + JOINING.length); // 1 kept + 8 created + the shoot
   assert.equal(db.doctor.rows[0].location, 'Cherthala');
   assert.equal(db.doctor.rows.filter((d) => norm(d.name) === 'dr. deepthi prem').length, 1);
 });
@@ -128,4 +129,30 @@ test('the supplied Kollam content is carried over verbatim', () => {
   assert.match(LOCATION.highlights, /five-bedded Level 3 NICU/);
   assert.match(LOCATION.highlights, /three-bedded SICU/);
   assert.match(LOCATION.description, /every precious heartbeat/);
+});
+
+test('v2 adds the doctors from the Kollam studio shoot once, and skips one already at Kollam', async () => {
+  const db = database();
+  db.setting.rows.push({ id: 1, key: FLAG_V1, value: 'done' });
+  db.doctor.rows.push(
+    { id: 1, name: 'Dr. Sarath Kumar', location: 'Kollam', sortOrder: 4 },
+    { id: 2, name: 'Dr. Bincy Aneez', location: 'Kochi', sortOrder: 5 },
+  );
+  await bootstrapKollam(db);
+  const names = db.doctor.rows.map((d) => d.name);
+  assert.equal(names.filter((n) => /sarath/i.test(n)).length, 1);
+  // a namesake at another hospital is a different doctor
+  assert.equal(db.doctor.rows.filter((d) => d.name === 'Dr. Bincy Aneez' && d.location === 'Kollam').length, 1);
+  assert.equal(db.doctor.rows.length, 2 + JOINING.length - 1);
+  const sharu = db.doctor.rows.find((d) => d.name === 'Dr. Sharu S John');
+  assert.equal(sharu.location, 'Kollam');
+  assert.equal(sharu.speciality, 'Casualty & Emergency');
+  assert.equal(sharu.published, true);
+  assert.ok(sharu.sortOrder > 5);
+  assert.ok(db.setting.rows.some((r) => r.key === FLAG_V2));
+
+  // runs once: a doctor removed in the admin afterwards stays removed
+  db.doctor.rows.splice(db.doctor.rows.indexOf(sharu), 1);
+  assert.equal(await joinKollamDoctors(db), 0);
+  assert.equal(db.doctor.rows.some((d) => d.name === 'Dr. Sharu S John'), false);
 });
