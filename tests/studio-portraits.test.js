@@ -55,10 +55,20 @@ test('a portrait goes to the doctor of that name at that centre only', () => {
 test('photos are set once, the earlier photo is noted, and a later admin change is kept', async () => {
   const db = database([{ id: 1, name: 'Dr. Manju V K', location: 'Kollam', imageUrl: 'https://old/manju.jpg', reviewNotes: '' }]);
   await bootstrapStudioPortraits(db, { store });
-  assert.equal(db.doctors[0].imageUrl, 'https://media.test/kollam-manju-v-k.webp');
+  // the Dec 2026 Kollam shoot is the newest portrait, so it is the one shown
+  assert.equal(db.doctors[0].imageUrl, 'https://media.test/kollam-dec-manju-v-k.webp');
   assert.match(db.doctors[0].reviewNotes, /https:\/\/old\/manju\.jpg/);
 
   db.doctors[0].imageUrl = 'https://admin/new.jpg';
   await bootstrapStudioPortraits(db, { store });
   assert.equal(db.doctors[0].imageUrl, 'https://admin/new.jpg');
+});
+
+test('the Kollam shoot portraits are in the repository and go to new Kollam doctors too', async () => {
+  const dec = PORTRAITS.filter((p) => p.file.startsWith('kollam-dec-'));
+  assert.equal(dec.length, 13);
+  for (const p of dec) assert.ok(fs.existsSync(path.join(__dirname, '..', 'content', 'doctor-photos', 'studio', p.file)), p.file);
+  const db = database([{ id: 7, name: 'Dr. Sharu S John', location: 'Kollam', imageUrl: '', reviewNotes: '' }]);
+  await bootstrapStudioPortraits(db, { store });
+  assert.equal(db.doctors[0].imageUrl, 'https://media.test/kollam-dec-sharu-s-john.webp');
 });

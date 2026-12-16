@@ -73,6 +73,22 @@ const PORTRAITS = [
   { file: 'kollam-reshmy-r-pillai.webp', name: "Dr. Reshmy R Pillai", centre: 'Kollam' },
   { file: 'kollam-shalini-mahapatra.webp', name: "Dr. Shalini Mahapatra", centre: 'Kollam' },
   { file: 'kollam-shoji.webp', name: "Dr. Shoji", centre: 'Kollam' },
+  // The Kollam studio shoot (16 Dec 2026): new portraits for six doctors
+  // above, and the first for seven more (the new ones are added to the site
+  // by bootstrapKollam v2, which runs first).
+  { file: 'kollam-dec-reshmy-r-pillai.webp', name: "Dr. Reshmy R Pillai", centre: 'Kollam' },
+  { file: 'kollam-dec-praveen-krishna-k-p.webp', name: "Dr. Praveen Krishna K P", centre: 'Kollam' },
+  { file: 'kollam-dec-manju-v-k.webp', name: "Dr. Manju V K", centre: 'Kollam' },
+  { file: 'kollam-dec-jilu-fathima-y.webp', name: "Dr. Jilu Fathima Y", centre: 'Kollam' },
+  { file: 'kollam-dec-beegam-raheena.webp', name: "Dr. Beegam Raheena", centre: 'Kollam' },
+  { file: 'kollam-dec-deepthi-prem.webp', name: "Dr. Deepthi Prem", centre: 'Kollam' },
+  { file: 'kollam-dec-karthik-prakash.webp', name: "Dr. Karthik Prakash", centre: 'Kollam' },
+  { file: 'kollam-dec-sarath.webp', name: "Dr. Sarath", centre: 'Kollam' },
+  { file: 'kollam-dec-anoop-v-kuruvilla.webp', name: "Dr. Anoop V Kuruvilla", centre: 'Kollam' },
+  { file: 'kollam-dec-benny-cleetus.webp', name: "Dr. Benny Cleetus", centre: 'Kollam' },
+  { file: 'kollam-dec-bincy-aneez.webp', name: "Dr. Bincy Aneez", centre: 'Kollam' },
+  { file: 'kollam-dec-rishna.webp', name: "Dr. Rishna", centre: 'Kollam' },
+  { file: 'kollam-dec-sharu-s-john.webp', name: "Dr. Sharu S John", centre: 'Kollam' },
 ];
 
 // "Dr. Jeevan Raj C N" -> ["jeevan", "raj", "c", "n"]

@@ -8,6 +8,7 @@
 const prisma = require('./prisma');
 
 const FLAG_V1 = 'bootstrap.kollam';
+const FLAG_V2 = 'bootstrap.kollam.v2';
 
 const TAGLINE = 'Where Every Tiny Heartbeat Is Cherished with Kindness';
 
@@ -151,6 +152,20 @@ const DOCTORS = [
   },
 ];
 
+// v2 — doctors in the Kollam studio shoot (16 Dec 2026) who were not on the
+// site yet, with the department the hospital named on each photo. A doctor
+// already at Kollam (the same name, or for "Dr. Sarath" the same first name)
+// is left as they are. The website adds the same doctors (Frontend
+// lib/kollam-doctors.mjs); their portraits are in bootstrapStudioPortraits.
+const JOINING = [
+  { name: 'Dr. Sarath', speciality: 'ENT', designation: '' },
+  { name: 'Dr. Anoop V Kuruvilla', speciality: 'ENT', designation: '' },
+  { name: 'Dr. Benny Cleetus', speciality: 'General Medicine', designation: 'Physician' },
+  { name: 'Dr. Bincy Aneez', speciality: 'Obstetrics', designation: 'Obstetrics & Gynaecology' },
+  { name: 'Dr. Rishna', speciality: 'Casualty & Emergency', designation: '' },
+  { name: 'Dr. Sharu S John', speciality: 'Casualty & Emergency', designation: '' },
+];
+
 // The Kollam privacy policy, as supplied. The source leaves the contact
 // address blank in three places; each is filled with the centre's published
 // email so the published page is usable, and the whole text stays editable
@@ -225,6 +240,35 @@ async function ensureDoctors(db) {
   return created;
 }
 
+const nameWords = (name) => String(name || '').toLowerCase()
+  .replace(/^\s*dr\.?\s*/, '').replace(/[^a-z\s]/g, ' ').split(/\s+/).filter(Boolean);
+const atKollam = (doc) => String(doc.location || '').split(',').some((p) => norm(p) === 'kollam');
+const alreadyListed = (join, doctors) => {
+  const want = nameWords(join.name);
+  return doctors.filter(atKollam).some((d) => {
+    const have = nameWords(d.name);
+    if (have.join(' ') === want.join(' ')) return true;
+    return want.length === 1 ? have[0] === want[0] : want.every((w) => have.includes(w));
+  });
+};
+
+async function joinKollamDoctors(db = prisma) {
+  if (await db.setting.findUnique({ where: { key: FLAG_V2 } })) return 0;
+  const existing = await db.doctor.findMany();
+  let sort = existing.reduce((m, d) => Math.max(m, d.sortOrder || 0), 0);
+  let created = 0;
+  for (const join of JOINING) {
+    if (alreadyListed(join, existing)) continue;
+    await db.doctor.create({
+      data: { ...join, bio: '', location: 'Kollam', sortOrder: ++sort, published: true },
+    });
+    created++;
+  }
+  if (created) console.log(`Added ${created} Kollam doctor${created === 1 ? '' : 's'} from the studio shoot`);
+  await db.setting.create({ data: { key: FLAG_V2, value: 'done' } });
+  return created;
+}
+
 async function ensurePrivacyPage(db) {
   const existing = await db.contentPage.findUnique({ where: { slug: PRIVACY_PAGE.slug } });
   if (existing) return 0;
@@ -233,6 +277,11 @@ async function ensurePrivacyPage(db) {
 }
 
 async function bootstrapKollam(db = prisma) {
+  await bootstrapKollamV1(db);
+  await joinKollamDoctors(db);
+}
+
+async function bootstrapKollamV1(db) {
   if (await db.setting.findUnique({ where: { key: FLAG_V1 } })) return;
 
   const existing = await db.location.findFirst({
@@ -256,4 +305,4 @@ async function bootstrapKollam(db = prisma) {
   await db.setting.create({ data: { key: FLAG_V1, value: 'done' } });
 }
 
-module.exports = { bootstrapKollam, LOCATION, SPECIALITIES, DOCTORS, PRIVACY_PAGE, FLAG_V1 };
+module.exports = { bootstrapKollam, joinKollamDoctors, JOINING, LOCATION, SPECIALITIES, DOCTORS, PRIVACY_PAGE, FLAG_V1, FLAG_V2 };
