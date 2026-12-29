@@ -7,9 +7,15 @@
 // the main admin can delete one.
 const express = require('express');
 const { requireAuth, requireStaff } = require('../middleware/auth');
-const { enquiryScope, inScope } = require('../lib/hospitalScope');
+const { enquiryScope, inScope, hospitalName } = require('../lib/hospitalScope');
 
 const TYPES = ['appointment', 'callback', 'enquiry', 'feedback'];
+// What Booking Analytics may see of a request: no personal details.
+const ANALYTICS_FIELDS = {
+  id: true, createdAt: true, updatedAt: true, type: true, status: true, hospital: true,
+  doctor: true, speciality: true, preferredTime: true, patientType: true, source: true,
+};
+const ANALYTICS_LIMIT = 20000;
 const STATUSES = ['new', 'contacted', 'confirmed', 'closed'];
 const LIMITS = {
   hospital: 120, doctor: 120, speciality: 120, preferredDate: 60, preferredTime: 40,
@@ -82,6 +88,25 @@ function enquiryRouter(db = require('../lib/prisma'), { limiter = rateLimiter() 
       const counts = Object.fromEntries(STATUSES.map((s) => [s, 0]));
       for (const g of grouped) counts[g.status] = g._count._all;
       res.json({ items, counts });
+    } catch (e) { next(e); }
+  });
+
+  // Booking Analytics in the admin: every request in the period, with only
+  // the fields the charts count — never the patient's name, phone, email or
+  // message. A hospital login gets only its own hospital's requests.
+  router.get('/analytics', requireStaff, async (req, res, next) => {
+    try {
+      const days = Math.max(0, Math.min(3660, Number.parseInt(req.query.days, 10) || 0));
+      const since = days ? new Date(Date.now() - days * 86400000) : null;
+      const scope = enquiryScope(req.user.hospital);
+      const parts = [scope, since && { createdAt: { gte: since } }].filter(Boolean);
+      const items = await db.enquiry.findMany({
+        where: parts.length ? { AND: parts } : {},
+        orderBy: { createdAt: 'desc' },
+        take: ANALYTICS_LIMIT,
+        select: ANALYTICS_FIELDS,
+      });
+      res.json({ items, since, days, limited: items.length >= ANALYTICS_LIMIT, hospital: hospitalName(req.user.hospital) || null });
     } catch (e) { next(e); }
   });
 

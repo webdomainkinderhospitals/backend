@@ -123,3 +123,52 @@ test('the header contact numbers are seeded once, never over an admin edit', asy
   await bootstrapHelplineContacts(db);
   assert.equal(rows.find((r) => r.key === KEY).value, 'Our own list | 123 | a@b.c');
 });
+
+// A stand-in that understands the analytics query: AND of a hospital scope
+// and a createdAt window, and a select of fields.
+function analyticsDb(rows) {
+  const matches = (row, cond) => {
+    if (!cond) return true;
+    if (cond.AND) return cond.AND.every((c) => matches(row, c));
+    if (cond.OR) return cond.OR.some((c) => matches(row, c));
+    if (cond.hospital?.contains) return row.hospital.toLowerCase().includes(cond.hospital.contains.toLowerCase());
+    if (cond.createdAt?.gte) return row.createdAt >= cond.createdAt.gte;
+    return true;
+  };
+  return {
+    enquiry: {
+      findMany: async ({ where, select, take }) => rows.filter((r) => matches(r, where)).slice(0, take)
+        .map((r) => Object.fromEntries(Object.keys(select).filter((k) => k in r).map((k) => [k, r[k]]))),
+    },
+  };
+}
+
+test('booking analytics: the period, the hospital login, and no personal details', async () => {
+  const day = 86400000;
+  const rows = [
+    { id: 1, type: 'appointment', status: 'new', hospital: 'Kinder Hospitals Kochi', doctor: 'Dr. Manoj M', speciality: 'Orthopaedics', name: 'Anitha K', phone: '98470 12345', email: 'a@x.in', message: 'Knee pain', createdAt: new Date(Date.now() - 2 * day) },
+    { id: 2, type: 'callback', status: 'contacted', hospital: 'Kinder Kollam', doctor: '', speciality: '', name: 'Ravi', phone: '79944 45542', email: '', message: '', createdAt: new Date(Date.now() - 3 * day) },
+    { id: 3, type: 'appointment', status: 'confirmed', hospital: 'Kochi', doctor: 'Dr. Vinay Raj', speciality: 'Paediatrics', name: 'Old', phone: '90000 00000', email: '', message: '', createdAt: new Date(Date.now() - 60 * day) },
+  ];
+  const api = await serve(analyticsDb(rows));
+  const admin = jwt.sign({ id: 1 }, process.env.JWT_SECRET);
+  const kochi = jwt.sign({ id: 2, hospital: 'Kochi' }, process.env.JWT_SECRET);
+  try {
+    assert.equal((await api.call('/analytics')).status, 401);
+
+    const all = await api.call('/analytics', { token: admin });
+    assert.equal(all.status, 200);
+    assert.equal(all.json.items.length, 3);
+    assert.equal(all.json.hospital, null);
+    for (const item of all.json.items) {
+      for (const secret of ['name', 'phone', 'email', 'message', 'notes']) assert.equal(secret in item, false, secret);
+    }
+
+    const month = await api.call('/analytics?days=30', { token: admin });
+    assert.deepEqual(month.json.items.map((i) => i.id), [1, 2]);
+
+    const own = await api.call('/analytics', { token: kochi });
+    assert.deepEqual(own.json.items.map((i) => i.id), [1, 3]);
+    assert.equal(own.json.hospital, 'Kochi');
+  } finally { api.close(); }
+});
